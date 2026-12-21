@@ -27,6 +27,7 @@ namespace exactextract {
 #if !USE_GEOS_GRID_INTERSECTION
 
 class Cell;
+class FloodFill;
 
 /**
  * @brief The RasterCellIntersection class computes and stores information about intersection of a Grid and a Geometry.
@@ -84,9 +85,8 @@ class RasterCellIntersection
     void set_areal(bool areal);
 
     static Matrix<float> collect_areas(const Matrix<std::unique_ptr<Cell>>& cells,
-                                       const Grid<bounded_extent>& finite_ring_grid,
                                        GEOSContextHandle_t context,
-                                       const GEOSGeometry* ls);
+                                       const FloodFill& ff);
 
     std::unique_ptr<Matrix<float>> m_results;
     bool m_first_geom;

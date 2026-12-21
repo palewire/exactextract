@@ -31,6 +31,12 @@ add_executable(catch_tests ${TEST_SOURCES})
 
 add_test(NAME "catch_tests" COMMAND catch_tests)
 
+target_compile_definitions(
+        catch_tests
+        PRIVATE
+            USE_GEOS_GRID_INTERSECTION=$<BOOL:${USE_GEOS_GRID_INTERSECTION}>
+)
+
 target_include_directories(
         catch_tests
         PRIVATE

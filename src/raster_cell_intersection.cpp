@@ -313,9 +313,8 @@ RasterCellIntersection::set_areal(bool areal)
 
 Matrix<float>
 RasterCellIntersection::collect_areas(const Matrix<std::unique_ptr<Cell>>& cells,
-                                      const Grid<bounded_extent>& finite_ring_grid,
                                       GEOSContextHandle_t context,
-                                      const GEOSGeometry* ls)
+                                      const FloodFill& ff)
 {
 
     // Create a matrix of areas using the FILLABLE placeholder value, which means that
@@ -323,8 +322,6 @@ RasterCellIntersection::collect_areas(const Matrix<std::unique_ptr<Cell>>& cells
     Matrix<float> areas(cells.rows() - 2,
                         cells.cols() - 2,
                         fill_values<float>::FILLABLE);
-
-    FloodFill ff(context, ls, finite_ring_grid);
 
     // Mark all cells that have been traversed as being either INTERIOR or EXTERIOR.
     for (size_t i = 1; i <= areas.rows(); i++) {
@@ -338,7 +335,18 @@ RasterCellIntersection::collect_areas(const Matrix<std::unique_ptr<Cell>>& cells
                 if (!cells(i, j)->determined()) {
                     areas(i - 1, j - 1) = ff.cell_is_inside(i - 1, j - 1) ? fill_values<float>::INTERIOR : fill_values<float>::EXTERIOR;
                 } else {
-                    areas(i - 1, j - 1) = cells(i, j)->covered_fraction(context);
+                    const Cell& cell = *cells(i, j);
+                    if (cell.has_ambiguous_crossings()) {
+                        // The clipped traversals no longer determine which
+                        // side is filled. Intersect the original geometry.
+                        auto overlap = ff.intersect_cell(cell.box());
+                        double area;
+                        if (overlap && GEOSArea_r(context, overlap.get(), &area)) {
+                            areas(i - 1, j - 1) = std::clamp(area / cell.area(), 0.0, 1.0);
+                            continue;
+                        }
+                    }
+                    areas(i - 1, j - 1) = cell.covered_fraction(context);
                 }
             }
         }
@@ -499,7 +507,7 @@ RasterCellIntersection::process_line(GEOSContextHandle_t context, const GEOSGeom
     // Compute the fraction covered for all cells and assign it to
     // the area matrix
     // TODO avoid copying matrix when geometry has only one polygon, and polygon has only one ring
-    Matrix<float> areas = m_areal ? collect_areas(cells, make_finite(ring_grid), context, ls) : collect_lengths(cells);
+    Matrix<float> areas = m_areal ? collect_areas(cells, context, FloodFill(context, ls, make_finite(ring_grid))) : collect_lengths(cells);
 
     // Transfer these areas to our global set
     size_t i0 = ring_grid.row_offset(m_geometry_grid);
@@ -552,7 +560,8 @@ RasterCellIntersection::subdivide_polygon(const Grid<bounded_extent>& p_grid, GE
         }
     }
 
-    auto areas = collect_areas(cells, p_grid, context, g);
+    FloodFill ff(context, g, p_grid);
+    auto areas = collect_areas(cells, context, ff);
 
     std::vector<GEOSGeometry*> geoms;
 
@@ -565,7 +574,15 @@ RasterCellIntersection::subdivide_polygon(const Grid<bounded_extent>& p_grid, GE
                     geoms.push_back(geos_make_box_polygon(context, cells(i, j)->box()).release());
                 } else if (areas(i - 1, j - 1) != fill_values<float>::EXTERIOR) {
                     // Cell is partly covered by polygon
-                    geoms.push_back(cells(i, j)->covered_polygons(context).release());
+                    const Cell& cell = *cells(i, j);
+                    if (cell.has_ambiguous_crossings()) {
+                        auto overlap = ff.intersect_cell(cell.box());
+                        if (overlap) {
+                            geoms.push_back(overlap.release());
+                            continue;
+                        }
+                    }
+                    geoms.push_back(cell.covered_polygons(context).release());
                 }
             } else if (areas(i - 1, j - 1) == fill_values<float>::INTERIOR) {
                 // Cell is entirely covered by polygon

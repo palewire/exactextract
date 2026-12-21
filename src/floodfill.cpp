@@ -23,16 +23,23 @@ FloodFill::FloodFill(GEOSContextHandle_t context, const GEOSGeometry* g, const G
   : m_extent{ extent }
   , m_geos_context{ context }
   , m_g{ nullptr }
+  , m_polygon{ g }
   , m_pg{ nullptr }
 {
 
     if (GEOSGeom_getDimensions_r(context, g) == 1) {
         geom_ptr_r ring_copy = geos_ptr(context, GEOSGeom_clone_r(context, g));
         m_g = geos_ptr(context, GEOSGeom_createPolygon_r(context, ring_copy.release(), nullptr, 0));
-        m_pg = GEOSPrepare_ptr(context, m_g.get());
-    } else {
-        m_pg = GEOSPrepare_ptr(context, g);
+        m_polygon = m_g.get();
     }
+    m_pg = GEOSPrepare_ptr(context, m_polygon);
+}
+
+geom_ptr_r
+FloodFill::intersect_cell(const Box& cell) const
+{
+    auto pixel = geos_make_box_polygon(m_geos_context, cell);
+    return geos_ptr(m_geos_context, GEOSIntersection_r(m_geos_context, m_polygon, pixel.get()));
 }
 
 bool

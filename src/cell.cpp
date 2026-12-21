@@ -160,6 +160,29 @@ Cell::determined() const
     return false;
 }
 
+bool
+Cell::has_ambiguous_crossings() const
+{
+    const auto boundary_traversal = [](const Traversal& t) {
+        return t.entered() && (t.exited() || t.is_closed_ring()) && t.multiple_unique_coordinates();
+    };
+
+    // Distinct crossings can round to the same point. Also check a
+    // traversal against itself, since rounding can make it appear closed.
+    for (const auto& exit : m_traversals) {
+        if (!boundary_traversal(exit)) {
+            continue;
+        }
+        for (const auto& entry : m_traversals) {
+            if (boundary_traversal(entry) && exit.coords().back() == entry.coords().front()) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 std::vector<const std::vector<Coordinate>*>
 Cell::get_coord_lists() const
 {

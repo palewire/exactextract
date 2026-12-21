@@ -686,3 +686,45 @@ TEST_CASE("exactextractr issue 119")
 
     CHECK(tot * ex.dx() * ex.dy() == Approx(expected));
 }
+
+#if !USE_GEOS_GRID_INTERSECTION
+TEST_CASE("A near-touching ring preserves raster cell coverage", "[raster-cell-intersection]")
+{
+    auto context = init_geos();
+    const double cell_size = 1.0 / 120.0;
+    const double xmin = -82.1;
+    const double ymax = 27.4;
+    Grid<bounded_extent> grid({ xmin, ymax - 48 * cell_size, xmin + 48 * cell_size, ymax }, cell_size, cell_size);
+
+    auto polygon = GEOSGeom_read_r(context,
+                                   "POLYGON ((-81.98 27.08, -81.96536585365854 27.14585365853657,"
+                                   " -81.86 27.35, -81.79 27.35, -81.89 27.14, -81.97 27.04,"
+                                   " -82.02 27.04, -81.99935483870968 27.08, -82.02 27.08,"
+                                   " -82.01 27.26, -81.94 27.26, -81.98 27.08))");
+    REQUIRE(GEOSisValid_r(context, polygon.get()) == 1);
+
+    auto result = raster_cell_intersection(grid, context, polygon.get());
+    for (size_t row = 0; row < result.rows(); row++) {
+        for (size_t col = 0; col < result.cols(); col++) {
+            CAPTURE(row, col);
+            auto box = grid_cell(result.grid(), row, col);
+            auto pixel = geos_make_box_polygon(context, box);
+            auto overlap = geos_ptr(context, GEOSIntersection_r(context, polygon.get(), pixel.get()));
+            double area;
+            REQUIRE(overlap);
+            REQUIRE(GEOSArea_r(context, overlap.get(), &area) == 1);
+            CHECK(result(row, col) == Approx(area / box.area()).margin(1e-8));
+        }
+    }
+
+    double area;
+    REQUIRE(GEOSArea_r(context, polygon.get(), &area) == 1);
+    CHECK(std::accumulate(result.begin(), result.end(), 0.0) == Approx(area / (cell_size * cell_size)));
+
+    auto subdivided = RasterCellIntersection::subdivide_polygon(grid, context, polygon.get());
+    double subdivided_area;
+    REQUIRE(subdivided);
+    REQUIRE(GEOSArea_r(context, subdivided.get(), &subdivided_area) == 1);
+    CHECK(subdivided_area == Approx(area));
+}
+#endif

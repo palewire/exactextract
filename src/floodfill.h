@@ -52,10 +52,13 @@ class FloodFill
 
     bool cell_is_inside(size_t i, size_t j) const;
 
+    geom_ptr_r intersect_cell(const Box& cell) const;
+
   private:
     Grid<bounded_extent> m_extent;
     GEOSContextHandle_t m_geos_context;
     geom_ptr_r m_g;
+    const GEOSGeometry* m_polygon;
     prep_geom_ptr_r m_pg;
 };
 

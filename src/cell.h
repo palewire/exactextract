@@ -55,6 +55,9 @@ class Cell
     /// covered by a polygon.
     bool determined() const;
 
+    /// Return whether traversal endpoints coincide on the cell boundary.
+    bool has_ambiguous_crossings() const;
+
     /// Return the total length of a linear geometry within this Cell
     double traversal_length() const;
 
